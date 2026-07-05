@@ -1,4 +1,4 @@
-# Dashboard
+# double-meh-bundler
 
 [![Node.js CI][node-ci-img]][node-ci-url]
 [![NPM version][npm-img]][npm-url]
