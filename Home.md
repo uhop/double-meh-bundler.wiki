@@ -37,7 +37,7 @@ The client keeps per-request semantics intact through bundling: per-URL caching,
 
 **API**
 
-- [Bundler core](bundler) — `createBundler(options)`, the security surface, part semantics
+- [Bundler core](bundler) — `createBundler(options)`, the security surface, part semantics, hooks
 - [Node & Express adapter](node) — `toNodeHandler()`, built-in gzip
 - [Koa adapter](koa) — `toKoaMiddleware()`, structural typing
 

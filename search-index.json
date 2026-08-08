@@ -36,7 +36,7 @@
       "title": "double-meh-bundler",
       "heading": "Documentation",
       "anchor": "documentation",
-      "text": "API Bundler core — createBundler(options), the security surface, part semantics Node & Express adapter — toNodeHandler(), built-in gzip Koa adapter — toKoaMiddleware(), structural typing Protocol Wire format — the v1 envelope, part rules, error mapping Project Release notes"
+      "text": "API Bundler core — createBundler(options), the security surface, part semantics, hooks Node & Express adapter — toNodeHandler(), built-in gzip Koa adapter — toKoaMiddleware(), structural typing Protocol Wire format — the v1 envelope, part rules, error mapping Project Release notes"
     },
     {
       "id": 4,
@@ -52,7 +52,7 @@
       "title": "Release notes",
       "heading": "1.0.0 (unreleased)",
       "anchor": "100-unreleased",
-      "text": "The initial release. createBundler(options) — the web-standard fetch-handler core (platform-pure: Bun/Deno/service workers/edge): v1 wire format, required isUrlAcceptable allow-list, resolveUrl mapping, outer-request auth/cookie propagation, per-part conditional headers, parallel fan-out, per-part failure granularity (synthetic 403/400/405/502/504 parts), partTimeout raced explicitly against signal-ignoring upstreams, base64-sorts-last envelope assembly, Cache-Control: no-store envelopes. double-meh-bundler/node.js — duck-typed (req, res, next?) adapter covering bare node:http and Express; gzips the envelope by default. double-meh-bundler/koa.js — duck-typed terminal Koa middleware with structural types (no @types/koa); works around Koa's null-body → 204 rewrite. Conformance-tested against real node:http and real Koa servers on Node, Bun, and Deno, and cross-tested against the double-meh client over real HTTP."
+      "text": "The initial release. createBundler(options) — the web-standard fetch-handler core (platform-pure: Bun/Deno/service workers/edge): v1 wire format, required isUrlAcceptable allow-list, resolveUrl mapping, outer-request auth/cookie propagation, per-part conditional headers, parallel fan-out, per-part failure granularity (synthetic 403/400/405/502/504 parts), partTimeout raced explicitly against signal-ignoring upstreams, base64-sorts-last envelope assembly, Cache-Control: no-store envelopes. Hooks — observers onBundleStart / onItemFinish / onBundleFinish (unawaited, failures swallowed: instrumentation cannot fail a bundle; per-part durationMs is upstream time, whole-bundle durationMs covers fan-out and transforms) and transforms processResult / processBundle (awaited; nullish keeps the original, a throw degrades to a synthetic 500 part or a 500 envelope). processResult runs before the base64 sort so transformed binary parts still sort last. double-meh-bundler/node.js — duck-typed (req, res, next?) adapter covering bare node:http and Express; gzips the envelope by default. double-meh-bundler/koa.js — duck-typed terminal Koa middleware with structural types (no @types/koa); works around Koa's null-body → 204 rewrite. Conformance-tested against real node:http and real Koa servers on Node, Bun, and Deno, and cross-tested against the double-meh client over real HTTP."
     },
     {
       "id": 6,
@@ -116,10 +116,18 @@
       "title": "Bundler core",
       "heading": "Options",
       "anchor": "options",
-      "text": "Option Default Meaning ------------------------------- ------------------ ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- isUrlAcceptable(url, request) — Required; the security boundary. The constructor throws without it. An unacceptable part becomes a synthetic 403 part — the bundle proceeds. resolveUrl(url) identity Maps public part URLs to internal ones. The result resolves against the bundler request's own URL, so relative outputs work. fetch(request) globalThis.fetch The upstream fetch — inject it for tests, mocks, or in-process serving. maxRequests 20 Hard cap on parts per bundle; above it the whole request is a 400. partTimeout 10000 Per-part upstream timeout, ms. A hung upstream becomes a synthetic 504 part. The timeout is raced explicitly, so it holds even when an injected upstream ignores AbortSignal."
+      "text": "Option Default Meaning ------------------------------- ------------------ ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- isUrlAcceptable(url, request) — Required; the security boundary. The constructor throws without it. An unacceptable part becomes a synthetic 403 part — the bundle proceeds. resolveUrl(url) identity Maps public part URLs to internal ones. The result resolves against the bundler request's own URL, so relative outputs work. fetch(request) globalThis.fetch The upstream fetch — inject it for tests, mocks, or in-process serving. maxRequests 20 Hard cap on parts per bundle; above it the whole request is a 400. partTimeout 10000 Per-part upstream timeout, ms. A hung upstream becomes a synthetic 504 part. The timeout is raced explicitly, so it holds even when an injected upstream ignores AbortSignal. onBundleStart(context) — Observer: the bundle passed its guards and is about to fan out. Context: {request, parts}. onItemFinish(part, context) — Observer: one part reached its final shape. Context: {request, requestPart, durationMs}. onBundleFinish(bundle, ctx) — Observer: the envelope reached its final shape. Context: {request, durationMs} for the whole bundle. processResult(part, context) — Transform: rewrite one finished part. Same context as onItemFinish. processBundle(bundle, ctx) — Transform: rewrite the whole {v: 1, parts} envelope. Context: {request}."
     },
     {
       "id": 14,
+      "page": "bundler",
+      "title": "Bundler core",
+      "heading": "Hooks",
+      "anchor": "hooks",
+      "text": "Two kinds, split by whether they may change the answer. Observers — onBundleStart, onItemFinish, onBundleFinish — are for metrics and logging. They are not awaited, and a throw or a rejected promise is swallowed: instrumentation never changes behavior, so a broken counter cannot fail a bundle and a slow logger cannot delay one. const bundler = createBundler({ isUrlAcceptable, onBundleStart: ({request, parts}) => metrics.count('bundle.parts', parts.length), onItemFinish: (part, {durationMs}) => metrics.timing('bundle.part', durationMs, {status: part.status}), onBundleFinish: (bundle, {durationMs}) => metrics.timing('bundle', durationMs) }); They fire in a fixed order per bundle: onBundleStart, then one onItemFinish per part (in fan-out completion order, not request order), then onBundleFinish. The two durationMs values answer different questions. On onItemFinish it is the upstream fetch time, measured without processResult — a clean upstream-latency signal. On onBundleFinish it is the whole bundle, from the protocol guards passing to the finished envelope, so it includes the fan-out and both transforms. onBundleStart fires only once a bundle exists — never on a 400/405 guard rejection. onBundleFinish fires only once an envelope exists, so it stays silent when processBundle throws: a start with no matching finish is the failure signal, which is also what an observer that itself throws will not disturb. Transforms — processResult, processBundle — are awaited and may replace what ships. const bundler = createBundler({ isUrlAcceptable, processResult: (part, {requestPart}) => (part.status === 200 ? redact(part) : part), processBundle: bundle => ({...bundle, servedBy: process.env.HOSTNAME}) }); A nullish return keeps the original value. That is deliberate: a dropped part would leave the client's waiter for that id unresolved, so a forgotten return degrades to a no-op rather than to a hung client. A throwing processResult turns that part into a synthetic 500 — the id is preserved so the waiter still resolves, and sibling parts ship normally. A throwing processBundle has no per-part isolation to fall back on: the bundle fails with a 500 problem+json, and the consumer's error message stays server-side. processResult runs before the base64 sort, so a transform that turns a part binary still sorts last and preserves the compression-window locality. processBundle runs after the sort and owns whatever ordering it produces. Every hook is validated at construction: supplying a non-function throws a TypeError naming the option — a mistyped hook name would otherwise be silently inert."
+    },
+    {
+      "id": 15,
       "page": "bundler",
       "title": "Bundler core",
       "heading": "Behavior",
@@ -127,7 +135,7 @@
       "text": "Methods: PUT and POST; anything else → 405 with Allow: PUT, POST. Fan-out: all parts run in parallel; sub-requests are GET-only (a non-GET part is refused synthetically, per part). Headers in: each part's whitelist (accept, accept-language, if-none-match, if-modified-since, case-insensitive) rides its sub-request; authorization and cookie propagate from the outer request only — they never appear inside part JSON. Headers out: parts carry their cache-relevant headers (etag, vary, cache-control, content-type, …); wire-form, hop-by-hop, and set-cookie headers are stripped. Failure granularity: one bad upstream never fails the bundle — allow-list refusal (403), unresolvable URL (400), upstream failure (502), timeout (504), and non-GET (405) all become synthetic: true parts while siblings proceed. The envelope is Cache-Control: no-store: caching belongs to the parts, never to the envelope as a unit."
     },
     {
-      "id": 15,
+      "id": 16,
       "page": "bundler",
       "title": "Bundler core",
       "heading": "Exports",
@@ -135,7 +143,7 @@
       "text": "createBundler(options) — the factory. REQUESTMIME / BUNDLEMIME — the two protocol content types. See also: Node & Express adapter, Koa adapter, Wire format."
     },
     {
-      "id": 16,
+      "id": 17,
       "page": "koa",
       "title": "Koa adapter",
       "heading": "Koa adapter",
@@ -143,7 +151,7 @@
       "text": "toKoaMiddleware(handler) adapts the bundler core to Koa. It is terminal — it never calls next — so mount it on the bundle route: import Koa from 'koa'; import route from 'koa-route'; import compress from 'koa-compress'; import {createBundler} from 'double-meh-bundler'; import {toKoaMiddleware} from 'double-meh-bundler/koa.js'; const app = new Koa(); app.use(compress()); // the envelope's compression payoff is middleware business in Koa app.use(route.put('/bundle', toKoaMiddleware(createBundler({isUrlAcceptable})))); Unlike the node adapter, this one does not compress: Koa has a middleware idiom for that (koa-compress in front), and the adapter respects it."
     },
     {
-      "id": 17,
+      "id": 18,
       "page": "koa",
       "title": "Koa adapter",
       "heading": "Duck-typed, structurally typed",
@@ -151,7 +159,7 @@
       "text": "The adapter imports nothing from Koa at runtime, and its types deliberately avoid @types/koa too: the declared parameter is a structural KoaLikeContext naming exactly the members touched (req, href, method, status, body, set). The real Koa Context satisfies it by shape. Koa itself appears in this repo only as a devDependency exercising the conformance test against a real Koa app."
     },
     {
-      "id": 18,
+      "id": 19,
       "page": "koa",
       "title": "Koa adapter",
       "heading": "The 204 trap",
@@ -159,7 +167,7 @@
       "text": "Koa's body setter rewrites the status to 204 when assigned null — which would silently turn the bundler's bodyless 405 method guard into a 204. The adapter assigns an empty string for bodyless responses, preserving real statuses; the conformance test pins this behavior. See also: Node & Express adapter, Bundler core."
     },
     {
-      "id": 19,
+      "id": 20,
       "page": "node",
       "title": "Node & Express adapter",
       "heading": "Node & Express adapter",
@@ -167,7 +175,7 @@
       "text": "toNodeHandler(handler, options?) adapts the bundler core to the callback world: it returns (req, res, next?) — duck-typed, so it serves bare node:http and Express alike (Express req/res are IncomingMessage/ServerResponse supersets; the module imports no framework). import {createServer} from 'node:http'; import {createBundler} from 'double-meh-bundler'; import {toNodeHandler} from 'double-meh-bundler/node.js'; const bundle = toNodeHandler(createBundler({isUrlAcceptable: url => url.startsWith('/api/')})); createServer((req, res) => req.url.startsWith('/bundle') ? bundle(req, res) : fallthrough(req, res) ).listen(3000); Express mounts it directly: app.put('/bundle', toNodeHandler(createBundler({isUrlAcceptable})));"
     },
     {
-      "id": 20,
+      "id": 21,
       "page": "node",
       "title": "Node & Express adapter",
       "heading": "Options",
@@ -175,7 +183,7 @@
       "text": "Option Default Meaning ---------- ------- ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- compress true gzip the envelope when the client's Accept-Encoding allows. Bare node:http has no compression-middleware idiom, and the compressed envelope is the bundle's whole payoff — so the adapter owns it. Turn it off when a reverse proxy or middleware compresses for you."
     },
     {
-      "id": 21,
+      "id": 22,
       "page": "node",
       "title": "Node & Express adapter",
       "heading": "Errors",
@@ -183,7 +191,7 @@
       "text": "With a next function supplied (Express style), errors are forwarded to next(error). Without one, the adapter answers 500 application/problem+json itself. See also: Koa adapter, Bundler core."
     },
     {
-      "id": 22,
+      "id": 23,
       "page": "../blob/main/README.md",
       "title": "double-meh-bundler",
       "heading": "double-meh-bundler",
@@ -191,7 +199,7 @@
       "text": "[npm-img]: https://img.shields.io/npm/v/double-meh-bundler.svg [npm-url]: https://npmjs.org/package/double-meh-bundler The server side of the double-meh bundle protocol: accepts one bundled request, fans out to your services on the backend network, and returns all responses in a single compressed envelope. Many small JSON responses sharing one compression window is the payoff — measured 40–48% fewer bytes on bursts of small responses — plus aggregation across origins that HTTP/2 multiplexing cannot do. The core is a web-standard fetch handler — usable directly with Bun.serve, Deno.serve, service workers, and web-handler frameworks; adapters for callback servers are thin subpaths with zero framework dependencies. Docs: browse the wiki · search it."
     },
     {
-      "id": 23,
+      "id": 24,
       "page": "../blob/main/README.md",
       "title": "double-meh-bundler",
       "heading": "Install",
@@ -199,20 +207,20 @@
       "text": "npm i double-meh-bundler"
     },
     {
-      "id": 24,
+      "id": 25,
       "page": "../blob/main/README.md",
       "title": "double-meh-bundler",
       "heading": "Usage",
       "anchor": "usage",
-      "text": "import {createBundler} from 'double-meh-bundler'; const bundler = createBundler({ // the allow-list is the security boundary — required, no default isUrlAcceptable: url => url.startsWith('/api/'), resolveUrl: url => new URL(url, 'http://api.internal:8080').href }); Bun.serve({fetch: bundler}); // or Deno.serve(bundler), or any Request → Response host Node and Express are one adapter away: import {createServer} from 'node:http'; import {createBundler} from 'double-meh-bundler'; import {toNodeHandler} from 'double-meh-bundler/node.js'; createServer(toNodeHandler(createBundler({isUrlAcceptable}))).listen(3000); // Express: app.put('/bundle', toNodeHandler(createBundler({isUrlAcceptable}))); // Koa: import {toKoaMiddleware} from 'double-meh-bundler/koa.js'; // app.use(route.put('/bundle', toKoaMiddleware(createBundler({isUrlAcceptable})))); The client side is double-meh's io.bundle — transparent batching with per-URL caching, ETag/304 revalidation, and error granularity intact. The wire format (v1) is deliberately library-independent: application/vnd.double-meh.bundle{-request}+json envelopes, id-correlated parts echoing their URLs, per-part conditional headers, outer-request auth/cookie propagation, synthetic parts for bundler-side failures, and binary parts riding base64 sorted last to preserve compression locality. Zero runtime dependencies. ESM. Node ≥ 18 (the code floor: web-standard fetch/Request/Response globals), Bun, Deno; the core also runs wherever a fetch handler does."
+      "text": "import {createBundler} from 'double-meh-bundler'; const bundler = createBundler({ // the allow-list is the security boundary — required, no default isUrlAcceptable: url => url.startsWith('/api/'), resolveUrl: url => new URL(url, 'http://api.internal:8080').href }); Bun.serve({fetch: bundler}); // or Deno.serve(bundler), or any Request → Response host Node and Express are one adapter away: import {createServer} from 'node:http'; import {createBundler} from 'double-meh-bundler'; import {toNodeHandler} from 'double-meh-bundler/node.js'; createServer(toNodeHandler(createBundler({isUrlAcceptable}))).listen(3000); // Express: app.put('/bundle', toNodeHandler(createBundler({isUrlAcceptable}))); // Koa: import {toKoaMiddleware} from 'double-meh-bundler/koa.js'; // app.use(route.put('/bundle', toKoaMiddleware(createBundler({isUrlAcceptable})))); Observability and per-part transforms are opt-in hooks: createBundler({ isUrlAcceptable, onBundleStart: ({parts}) => metrics.count('bundle', parts.length), onItemFinish: (part, {durationMs}) => metrics.timing(part.url, durationMs), onBundleFinish: (bundle, {durationMs}) => metrics.timing('bundle', durationMs), processResult: part => redact(part) // and processBundle for the whole envelope }); Observers are never awaited and their failures are swallowed — instrumentation cannot fail a bundle. Transforms are awaited; a nullish return keeps the original. The client side is double-meh's io.bundle — transparent batching with per-URL caching, ETag/304 revalidation, and error granularity intact. The wire format (v1) is deliberately library-independent: application/vnd.double-meh.bundle{-request}+json envelopes, id-correlated parts echoing their URLs, per-part conditional headers, outer-request auth/cookie propagation, synthetic parts for bundler-side failures, and binary parts riding base64 sorted last to preserve compression locality. Zero runtime dependencies. ESM. Node ≥ 18 (the code floor: web-standard fetch/Request/Response globals), Bun, Deno; the core also runs wherever a fetch handler does."
     },
     {
-      "id": 25,
+      "id": 26,
       "page": "../blob/main/README.md",
       "title": "double-meh-bundler",
       "heading": "Release notes",
       "anchor": "release-notes",
-      "text": "1.0.0 — (unreleased) The initial release: the fetch-handler core, the node:http/Express adapter (gzip built in), the Koa adapter. Details in the wiki release notes. License: BSD-3-Clause."
+      "text": "1.0.0 — (unreleased) The initial release: the fetch-handler core, the node:http/Express adapter (gzip built in), the Koa adapter, and the instrumentation/transform hooks. Details in the wiki release notes. License: BSD-3-Clause."
     }
   ]
 }
