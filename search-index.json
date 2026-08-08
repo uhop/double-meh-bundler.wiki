@@ -9,15 +9,15 @@
     {
       "id": 0,
       "page": "Home",
-      "title": "double-meh-bundler",
-      "heading": "double-meh-bundler",
-      "anchor": "double-meh-bundler",
+      "title": "double-meh-bundler ://",
+      "heading": "double-meh-bundler ://",
+      "anchor": "double-meh-bundler-",
       "text": "[![Node.js CI][node-ci-img]][node-ci-url] [![NPM version][npm-img]][npm-url] [npm-img]: https://img.shields.io/npm/v/double-meh-bundler.svg [npm-url]: https://npmjs.org/package/double-meh-bundler [node-ci-img]: https://github.com/uhop/double-meh-bundler/actions/workflows/tests.yml/badge.svg [node-ci-url]: https://github.com/uhop/double-meh-bundler/actions/workflows/tests.yml double-meh-bundler is the server side of the double-meh bundle protocol: it accepts one bundled request (many GETs riding a single PUT), fans out to your services on the backend network, and returns every response in a single compressed envelope. The core is a web-standard fetch handler — it runs on Bun.serve, Deno.serve, service workers, and web-handler frameworks; callback servers are one dependency-free adapter away. import {createBundler} from 'double-meh-bundler'; const bundler = createBundler({ isUrlAcceptable: url => url.startsWith('/api/'), // required — the security boundary resolveUrl: url => new URL(url, 'http://api.internal:8080').href }); Bun.serve({fetch: bundler});"
     },
     {
       "id": 1,
       "page": "Home",
-      "title": "double-meh-bundler",
+      "title": "double-meh-bundler ://",
       "heading": "Search",
       "anchor": "search",
       "text": "🔍 Search this wiki — ranked, deep-linked search via wiki-search; install the bookmarklet to search in place. Fallback: GitHub wiki search."
@@ -25,7 +25,7 @@
     {
       "id": 2,
       "page": "Home",
-      "title": "double-meh-bundler",
+      "title": "double-meh-bundler ://",
       "heading": "Why bundle",
       "anchor": "why-bundle",
       "text": "Compression locality — many small JSON responses share one compression window: measured 40–48% fewer bytes on bursts of small responses, 16–22% on medium ones. Cross-origin aggregation — one bundler origin fans out to any backend service; HTTP/2 multiplexing is per-origin and structurally cannot. HTTP/1.1 paths — origins without an h2 edge also recover the classic connection-cap win. The client keeps per-request semantics intact through bundling: per-URL caching, ETag/304 revalidation, retry, and per-request errors — see double-meh's bundle transport."
@@ -33,7 +33,7 @@
     {
       "id": 3,
       "page": "Home",
-      "title": "double-meh-bundler",
+      "title": "double-meh-bundler ://",
       "heading": "Documentation",
       "anchor": "documentation",
       "text": "API Bundler core — createBundler(options), the security surface, part semantics, hooks Node & Express adapter — toNodeHandler(), built-in gzip Koa adapter — toKoaMiddleware(), structural typing Protocol Wire format — the v1 envelope, part rules, error mapping Project Release notes"
@@ -50,9 +50,9 @@
       "id": 5,
       "page": "Release-notes",
       "title": "Release notes",
-      "heading": "1.0.0 (unreleased)",
-      "anchor": "100-unreleased",
-      "text": "The initial release. createBundler(options) — the web-standard fetch-handler core (platform-pure: Bun/Deno/service workers/edge): v1 wire format, required isUrlAcceptable allow-list, resolveUrl mapping, outer-request auth/cookie propagation, per-part conditional headers, parallel fan-out, per-part failure granularity (synthetic 403/400/405/502/504 parts), partTimeout raced explicitly against signal-ignoring upstreams, base64-sorts-last envelope assembly, Cache-Control: no-store envelopes. Hooks — observers onBundleStart / onItemFinish / onBundleFinish (unawaited, failures swallowed: instrumentation cannot fail a bundle; per-part durationMs is upstream time, whole-bundle durationMs covers fan-out and transforms) and transforms processResult / processBundle (awaited; nullish keeps the original, a throw degrades to a synthetic 500 part or a 500 envelope). processResult runs before the base64 sort so transformed binary parts still sort last. Streamed framing (application/vnd.double-meh.bundle+jsonl) — client-negotiated via Accept, streaming: true by default: a {\"v\":1} header line then one part per line, flushed as upstreams complete, in completion order. The part shape is unchanged, so v stays 1 and the content type is the discriminator; base64 parts still ship last. Disabled automatically when processBundle is configured (that transform needs the whole envelope, and skipping a configured transform would be worse than not streaming). The node adapter switches gzip to ZSYNCFLUSH for streamed responses — without it gzip re-buffers the stream, and with it the bundle costs +25% bytes at 10 parts / +57% at 50. double-meh-bundler/node.js — duck-typed (req, res, next?) adapter covering bare node:http and Express; gzips the envelope by default. double-meh-bundler/koa.js — duck-typed terminal Koa middleware with structural types (no @types/koa); works around Koa's null-body → 204 rewrite. Conformance-tested against real node:http and real Koa servers on Node, Bun, and Deno, and cross-tested against the double-meh client over real HTTP."
+      "heading": "1.0.0 — 2026-08-08",
+      "anchor": "100--2026-08-08",
+      "text": "The initial release. createBundler(options) — the web-standard fetch-handler core (platform-pure: Bun/Deno/service workers/edge): v1 wire format, required isUrlAcceptable allow-list, resolveUrl mapping, outer-request auth/cookie propagation, per-part conditional headers, parallel fan-out, per-part failure granularity (synthetic 403/400/405/502/504 parts), partTimeout raced explicitly against signal-ignoring upstreams, base64-sorts-last envelope assembly, Cache-Control: no-store envelopes. Hooks — observers onBundleStart / onItemFinish / onBundleFinish (unawaited, failures swallowed: instrumentation cannot fail a bundle; per-part durationMs is upstream time, whole-bundle durationMs covers fan-out and transforms) and transforms processResult / processBundle (awaited; nullish keeps the original, a throw degrades to a synthetic 500 part or a 500 envelope). processResult runs before the base64 sort so transformed binary parts still sort last. Streamed framing (application/vnd.double-meh.bundle+jsonl) — client-negotiated via Accept, streaming: true by default: a {\"v\":1} header line then one part per line, flushed as upstreams complete, in completion order. The part shape is unchanged, so v stays 1 and the content type is the discriminator; base64 parts still ship last. Disabled automatically when processBundle is configured (that transform needs the whole envelope, and skipping a configured transform would be worse than not streaming). The node adapter switches gzip to ZSYNCFLUSH for streamed responses — without it gzip re-buffers the stream, and with it the bundle costs +25% bytes at 10 parts / +57% at 50. double-meh-bundler/node.js — duck-typed (req, res, next?) adapter covering bare node:http and Express; gzips the envelope by default. double-meh-bundler/koa.js — duck-typed terminal Koa middleware with structural types (no @types/koa); works around Koa's null-body → 204 rewrite. Conformance-tested against real node:http and real Koa servers on Node, Bun, and Deno, and against the published double-meh client over real HTTP (tests/test-conformance.js, double-meh as a devDependency): buffered and streamed bundles, per-URL part caching, and the synthetic-part → FailedIO mapping."
     },
     {
       "id": 6,
@@ -108,7 +108,7 @@
       "title": "Wire format (v1)",
       "heading": "The compression trade",
       "anchor": "the-compression-trade",
-      "text": "Streaming and compression pull against each other, and the numbers are not subtle. Measured on a 20-part bundle of small JSON responses through node:zlib: bytes --- --- buffered +json, one-shot gzip 665 +jsonl, no per-part flush 658 +jsonl, ZSYNCFLUSH per part 922 (+38.6%) At 50 parts the flushed cost rises to +56.6%. Without the per-part flush gzip simply re-buffers the stream and nothing arrives early, so a compressing streamed bundler pays real bytes for early delivery — roughly the size win bundling exists to capture. Stream when part latencies are uneven enough that time-to-first-part matters more than bytes; stay buffered otherwise."
+      "text": "Streaming and compression pull against each other, and the numbers are not subtle. Measured on a 20-part bundle of small JSON responses through node:zlib: bytes --------------------------------- ---------------- buffered +json, one-shot gzip 665 +jsonl, no per-part flush 658 +jsonl, ZSYNCFLUSH per part 922 (+38.6%) At 50 parts the flushed cost rises to +56.6%. Without the per-part flush gzip simply re-buffers the stream and nothing arrives early, so a compressing streamed bundler pays real bytes for early delivery — roughly the size win bundling exists to capture. Stream when part latencies are uneven enough that time-to-first-part matters more than bytes; stay buffered otherwise."
     },
     {
       "id": 13,
@@ -225,15 +225,15 @@
     {
       "id": 27,
       "page": "../blob/main/README.md",
-      "title": "double-meh-bundler",
-      "heading": "double-meh-bundler",
-      "anchor": "double-meh-bundler-",
+      "title": "double-meh-bundler ://",
+      "heading": "double-meh-bundler ://",
+      "anchor": "double-meh-bundler--",
       "text": "[npm-img]: https://img.shields.io/npm/v/double-meh-bundler.svg [npm-url]: https://npmjs.org/package/double-meh-bundler The server side of the double-meh bundle protocol: accepts one bundled request, fans out to your services on the backend network, and returns all responses in a single compressed envelope. Many small JSON responses sharing one compression window is the payoff — measured 40–48% fewer bytes on bursts of small responses — plus aggregation across origins that HTTP/2 multiplexing cannot do. The core is a web-standard fetch handler — usable directly with Bun.serve, Deno.serve, service workers, and web-handler frameworks; adapters for callback servers are thin subpaths with zero framework dependencies. Docs: browse the wiki · search it."
     },
     {
       "id": 28,
       "page": "../blob/main/README.md",
-      "title": "double-meh-bundler",
+      "title": "double-meh-bundler ://",
       "heading": "Install",
       "anchor": "install",
       "text": "npm i double-meh-bundler"
@@ -241,7 +241,7 @@
     {
       "id": 29,
       "page": "../blob/main/README.md",
-      "title": "double-meh-bundler",
+      "title": "double-meh-bundler ://",
       "heading": "Usage",
       "anchor": "usage",
       "text": "import {createBundler} from 'double-meh-bundler'; const bundler = createBundler({ // the allow-list is the security boundary — required, no default isUrlAcceptable: url => url.startsWith('/api/'), resolveUrl: url => new URL(url, 'http://api.internal:8080').href }); Bun.serve({fetch: bundler}); // or Deno.serve(bundler), or any Request → Response host Node and Express are one adapter away: import {createServer} from 'node:http'; import {createBundler} from 'double-meh-bundler'; import {toNodeHandler} from 'double-meh-bundler/node.js'; createServer(toNodeHandler(createBundler({isUrlAcceptable}))).listen(3000); // Express: app.put('/bundle', toNodeHandler(createBundler({isUrlAcceptable}))); // Koa: import {toKoaMiddleware} from 'double-meh-bundler/koa.js'; // app.use(route.put('/bundle', toKoaMiddleware(createBundler({isUrlAcceptable})))); Observability and per-part transforms are opt-in hooks: createBundler({ isUrlAcceptable, onBundleStart: ({parts}) => metrics.count('bundle', parts.length), onItemFinish: (part, {durationMs}) => metrics.timing(part.url, durationMs), onBundleFinish: (bundle, {durationMs}) => metrics.timing('bundle', durationMs), processResult: part => redact(part) // and processBundle for the whole envelope }); Observers are never awaited and their failures are swallowed — instrumentation cannot fail a bundle. Transforms are awaited; a nullish return keeps the original. A client that asks for application/vnd.double-meh.bundle+jsonl gets the same parts streamed as their upstreams complete — a {\"v\":1} header line, then one part per line — so a slow upstream stops holding up the fast ones. It costs compression (per-part gzip flushing runs +25% bytes at 10 parts, +57% at 50), so it is client-negotiated rather than automatic: see the wire format. The client side is double-meh's io.bundle — transparent batching with per-URL caching, ETag/304 revalidation, and error granularity intact. The wire format (v1) is deliberately library-independent: application/vnd.double-meh.bundle{-request}+json envelopes, id-correlated parts echoing their URLs, per-part conditional headers, outer-request auth/cookie propagation, synthetic parts for bundler-side failures, and binary parts riding base64 sorted last to preserve compression locality. Zero runtime dependencies. ESM. Node ≥ 18 (the code floor: web-standard fetch/Request/Response globals), Bun, Deno; the core also runs wherever a fetch handler does."
@@ -249,10 +249,18 @@
     {
       "id": 30,
       "page": "../blob/main/README.md",
-      "title": "double-meh-bundler",
-      "heading": "Release notes",
-      "anchor": "release-notes",
-      "text": "1.0.0 — (unreleased) The initial release: the fetch-handler core, the node:http/Express adapter (gzip built in), the Koa adapter, the instrumentation/transform hooks, and the streamed …bundle+jsonl framing. Details in the wiki release notes. License: BSD-3-Clause."
+      "title": "double-meh-bundler ://",
+      "heading": "Release history",
+      "anchor": "release-history",
+      "text": "1.0.0 The initial release: a fetch-handler core with node:http/Express and Koa adapters, instrumentation and transform hooks, and streamed …bundle+jsonl bundles. See the release notes for the long-form history."
+    },
+    {
+      "id": 31,
+      "page": "../blob/main/README.md",
+      "title": "double-meh-bundler ://",
+      "heading": "License",
+      "anchor": "license",
+      "text": "BSD-3-Clause © Eugene Lazutkin"
     }
   ]
 }

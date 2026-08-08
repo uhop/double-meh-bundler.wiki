@@ -1,6 +1,6 @@
 # Release notes
 
-## 1.0.0 (unreleased)
+## 1.0.0 — 2026-08-08
 
 The initial release.
 
