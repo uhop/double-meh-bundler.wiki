@@ -22,6 +22,7 @@ Deno.serve(bundler);
 | `fetch(request)`                | `globalThis.fetch` | The upstream fetch — inject it for tests, mocks, or in-process serving.                                                                                                         |
 | `maxRequests`                   | `20`               | Hard cap on parts per bundle; above it the whole request is a 400.                                                                                                              |
 | `partTimeout`                   | `10000`            | Per-part upstream timeout, ms. A hung upstream becomes a synthetic 504 part. The timeout is raced explicitly, so it holds even when an injected upstream ignores `AbortSignal`. |
+| `streaming`                     | `true`             | Serve `+jsonl` when the request's `Accept` names it. Inert unless a client asks; never applies when `processBundle` is set. See [Streaming](#streaming).                        |
 | `onBundleStart(context)`        | —                  | Observer: the bundle passed its guards and is about to fan out. Context: `{request, parts}`.                                                                                    |
 | `onItemFinish(part, context)`   | —                  | Observer: one part reached its final shape. Context: `{request, requestPart, durationMs}`.                                                                                      |
 | `onBundleFinish(bundle, ctx)`   | —                  | Observer: the envelope reached its final shape. Context: `{request, durationMs}` for the whole bundle.                                                                          |
@@ -66,6 +67,24 @@ const bundler = createBundler({
 - `processResult` runs **before** the base64 sort, so a transform that turns a part binary still sorts last and preserves the compression-window locality. `processBundle` runs after the sort and owns whatever ordering it produces.
 
 Every hook is validated at construction: supplying a non-function throws a `TypeError` naming the option — a mistyped hook name would otherwise be silently inert.
+
+## Streaming
+
+When a client's `Accept` names `application/vnd.double-meh.bundle+jsonl`, the bundler answers with a stream instead of a document: a `{"v":1}` header line, then one part per line, each flushed as its upstream completes. The parts themselves are unchanged — see [Wire format § Streamed framing](Wire-format#streamed-framing) for the shape and the compression trade-off (per-part flushing costs +25% bytes at 10 parts, +57% at 50).
+
+It is on by default but entirely client-driven: a client that never asks never gets it.
+
+```js
+const bundler = createBundler({isUrlAcceptable}); // streaming: true is the default
+```
+
+Three things override it, all silently falling back to the buffered `+json`:
+
+- **`streaming: false`** — the operator's off switch, when bytes matter more than time-to-first-part.
+- **`processBundle`** — that transform needs the whole envelope, which a stream does not have. Skipping a configured transform would be worse than not streaming (it may be redacting), so the transform wins.
+- **A client that does not name the jsonl type.** Matching is an exact essence comparison per `Accept` entry, so `+json` never opts in by accident — it is a string prefix of `+jsonl`.
+
+Hooks behave the same either way, with one difference worth knowing: `onItemFinish` fires as each part is written to the stream, and `onBundleFinish` fires after the last line with the parts in the order they shipped.
 
 ## Behavior
 

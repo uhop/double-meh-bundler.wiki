@@ -16,6 +16,16 @@ app.use(route.put('/bundle', toKoaMiddleware(createBundler({isUrlAcceptable}))))
 
 Unlike the [node adapter](node), this one does **not** compress: Koa has a middleware idiom for that (`koa-compress` in front), and the adapter respects it.
 
+Streamed bundles inherit that division of labour, with a catch: `koa-compress` uses zlib's default flush, which re-buffers a `+jsonl` stream into one blob — the parts still arrive, just not early. Serving streamed bundles through Koa means telling the compressor to flush:
+
+```js
+import {constants} from 'node:zlib';
+
+app.use(compress({gzip: {flush: constants.Z_SYNC_FLUSH}}));
+```
+
+That is the same trade the node adapter makes for you (see [Wire format § The compression trade](Wire-format#the-compression-trade)) — and since it is app-wide here, prefer scoping the compressor to the bundle route rather than paying the flush on every response.
+
 ## Duck-typed, structurally typed
 
 The adapter imports nothing from Koa at runtime, and its types deliberately avoid `@types/koa` too: the declared parameter is a structural `KoaLikeContext` naming exactly the members touched (`req`, `href`, `method`, `status`, `body`, `set`). The real Koa `Context` satisfies it by shape. Koa itself appears in this repo only as a devDependency exercising the conformance test against a real Koa app.

@@ -4,8 +4,13 @@ The bundle protocol is deliberately **library-independent**: any client can spea
 
 - request: `application/vnd.double-meh.bundle-request+json`
 - response: `application/vnd.double-meh.bundle+json`
+- response (streamed): `application/vnd.double-meh.bundle+jsonl` — see [Streamed framing](#streamed-framing)
 
-Both are exported as `REQUEST_MIME` / `BUNDLE_MIME`.
+Exported as `REQUEST_MIME` / `BUNDLE_MIME` / `BUNDLE_JSONL_MIME`.
+
+> `BUNDLE_MIME` is a string **prefix** of `BUNDLE_JSONL_MIME`. Match content types by essence
+> (`type.split(';')[0].trim() === MIME`), never with `startsWith` — a `startsWith(BUNDLE_MIME)`
+> test silently accepts a streamed body as a buffered one.
 
 ## Request
 
@@ -69,8 +74,39 @@ The bundle rides a `PUT` (or `POST`) — a bundle of GETs is idempotent, so retr
 - The response is **`Cache-Control: no-store`**: the envelope must never be cached or revalidated as a unit — caching belongs to the parts.
 - Outer-request errors are `application/problem+json`: 400 (malformed body, unknown version, too many parts), 405 + `Allow: PUT, POST`.
 
+## Streamed framing
+
+A client that names `application/vnd.double-meh.bundle+jsonl` in its `Accept` gets the same parts, flushed as their upstreams complete instead of assembled into one document. The framing is JSON Lines: a header record, then one part per line.
+
+```
+{"v":1}
+{"id":"a","url":"/api/users/42","status":200,"headers":{"content-type":"application/json"},"body":{"name":"…"}}
+{"id":"b","url":"/api/roles","status":304,"headers":{"etag":"\"v3\""}}
+{"id":"c","url":"/api/img","status":200,"headers":{"content-type":"image/png"},"encoding":"base64","body":"…"}
+```
+
+- **The first line is the envelope header** — `{"v":1}` — carrying what the buffered envelope's top level carries. Later envelope-level fields go here.
+- **Every later line is exactly one part**, in the v1 part shape above. Nothing about parts changes; only the framing does, which is why `v` stays `1` and the content type is what distinguishes the two.
+- **Parts arrive in completion order**, not request order. Correlation is by `id`, which the format has required from the start precisely so out-of-order delivery stays legal.
+- **Base64 parts are still held to the end** of the stream: the text-first locality rule outranks flushing a binary part early.
+- **Order is the only guarantee that changes.** A client must not assume a part count up front; the stream ends when it ends.
+
+Negotiation is one-sided and additive: a bundler that does not implement the streamed form simply answers `+json`, and a client that does not ask never sees it. Both sides must match the content type by essence, not by prefix.
+
+### The compression trade
+
+Streaming and compression pull against each other, and the numbers are not subtle. Measured on a 20-part bundle of small JSON responses through `node:zlib`:
+
+|                                   | bytes            |
+| --------------------------------- | ---------------- |
+| buffered `+json`, one-shot gzip   | 665              |
+| `+jsonl`, no per-part flush       | 658              |
+| `+jsonl`, `Z_SYNC_FLUSH` per part | 922 (**+38.6%**) |
+
+At 50 parts the flushed cost rises to +56.6%. Without the per-part flush gzip simply re-buffers the stream and nothing arrives early, so a compressing streamed bundler pays real bytes for early delivery — roughly the size win bundling exists to capture. Stream when part latencies are uneven enough that time-to-first-part matters more than bytes; stay buffered otherwise.
+
 ## Versioning
 
-`v` is the format version. Unknown versions are refused with 400 — additive evolution happens behind new content types (a streaming `…bundle+jsonl` variant is reserved) or a new `v`.
+`v` is the format version. Unknown versions are refused with 400 — additive evolution happens behind new content types (as the streamed `…bundle+jsonl` framing does) or a new `v`.
 
 The normative source is the design record in the [double-meh repository](https://github.com/uhop/double-meh) (`dev-docs/design.md` § bundle); the client implementation is double-meh's [bundle transport](https://github.com/uhop/double-meh/wiki/bundle).
