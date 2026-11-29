@@ -1,5 +1,13 @@
 # Release notes
 
+## 1.1.0 — 2026-11-28
+
+- **`QUERY` parts.** A part may be an RFC 10008 `QUERY` with a body once `methods: ['GET', 'QUERY']` opts in. Only `GET` and `QUERY` may be named, and the default stays `['GET']`. The allow-list hook, `isUrlAcceptable`, gets each part as a third argument, typed `CheckedPart` (`id`, `url`, `method`, `headers`, and `body`), with the body decoded to the bytes the upstream will receive. One check therefore covers a body sent inline, as a string, or as base64, and an undecodable body is a synthetic 400 before the hook runs. An inline JSON value goes upstream as `application/json`, and an untyped string as `text/plain;charset=UTF-8`, the type the Fetch standard gives a direct request. Without the option, a `QUERY` part is refused with a synthetic 405, and the double-meh client sends that request on its own. `RequestPart` gains `body` and `encoding` to describe the wire form.
+- **`QUERY` bundle requests.** The bundle request itself may be a `PUT`, a `POST`, or a `QUERY`, whichever double-meh's `io.bundle.method` picks. Any other verb gets a bodyless 405 with `Allow: PUT, POST, QUERY`, which was `PUT, POST` before.
+- **Fixed: JSON answers that are bare strings.** An upstream JSON answer whose value is a string now rides as its raw JSON text. It used to ride as the decoded string, which a client reads as the body's text, so parsing it as JSON failed.
+- **Conformance.** The published double-meh 1.3.0 client now drives `QUERY` parts through the bundler over real HTTP, buffered and streamed: four body forms reach the upstream as a direct `QUERY` would deliver them. The tests also cover the default bundler's refusal and the client's fallback, an upstream's own 405, and a bundle sent as a `QUERY`. Bun's `fetch` leaves a string body untyped (oven-sh/bun#17085), so on Bun one comparison with a direct request is skipped.
+- Internal: the development dependencies are at their latest versions, and the style and type checks moved into the pull-request workflow.
+
 ## 1.0.0 — 2026-08-08
 
 The initial release.

@@ -8,7 +8,7 @@
 [node-ci-img]: https://github.com/uhop/double-meh-bundler/actions/workflows/tests.yml/badge.svg
 [node-ci-url]: https://github.com/uhop/double-meh-bundler/actions/workflows/tests.yml
 
-`double-meh-bundler` is the server side of the [double-meh](https://github.com/uhop/double-meh) bundle protocol: it accepts one bundled request (many GETs riding a single PUT), fans out to your services on the backend network, and returns every response in a single compressed envelope, or streams them part by part when the client asks for the [`+jsonl` framing](Wire-format#streamed-framing). The core is a web-standard **fetch handler**: it runs on `Bun.serve`, `Deno.serve`, service workers, and web-handler frameworks, and callback servers are one dependency-free adapter away.
+`double-meh-bundler` is the server side of the [double-meh](https://github.com/uhop/double-meh) bundle protocol: it accepts one bundled request (many reads riding a single request), fans out to your services on the backend network, and returns every response in a single compressed envelope, or streams them part by part when the client asks for the [`+jsonl` framing](Wire-format#streamed-framing). The core is a web-standard **fetch handler**: it runs on `Bun.serve`, `Deno.serve`, service workers, and web-handler frameworks, and callback servers are one dependency-free adapter away.
 
 ```js
 import {createBundler} from 'double-meh-bundler';

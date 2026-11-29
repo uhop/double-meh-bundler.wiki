@@ -99,6 +99,6 @@ Hooks behave the same either way, with one difference worth knowing: `onItemFini
 ## Exports
 
 - `createBundler(options)`: the factory.
-- `REQUEST_MIME` / `BUNDLE_MIME`: the two protocol content types.
+- `REQUEST_MIME`, `BUNDLE_MIME`, and `BUNDLE_JSONL_MIME`: the protocol content types (request, buffered response, streamed response).
 
 See also: [Node & Express adapter](node), [Koa adapter](koa), [Wire format](Wire-format).

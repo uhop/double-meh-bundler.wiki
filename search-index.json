@@ -12,7 +12,7 @@
       "title": "double-meh-bundler ://",
       "heading": "double-meh-bundler ://",
       "anchor": "double-meh-bundler-",
-      "text": "[![Node.js CI][node-ci-img]][node-ci-url] [![NPM version][npm-img]][npm-url] [npm-img]: https://img.shields.io/npm/v/double-meh-bundler.svg [npm-url]: https://npmjs.org/package/double-meh-bundler [node-ci-img]: https://github.com/uhop/double-meh-bundler/actions/workflows/tests.yml/badge.svg [node-ci-url]: https://github.com/uhop/double-meh-bundler/actions/workflows/tests.yml double-meh-bundler is the server side of the double-meh bundle protocol: it accepts one bundled request (many GETs riding a single PUT), fans out to your services on the backend network, and returns every response in a single compressed envelope, or streams them part by part when the client asks for the +jsonl framing. The core is a web-standard fetch handler: it runs on Bun.serve, Deno.serve, service workers, and web-handler frameworks, and callback servers are one dependency-free adapter away. import {createBundler} from 'double-meh-bundler'; const bundler = createBundler({ isUrlAcceptable: url => url.startsWith('/api/'), // required — the security boundary resolveUrl: url => new URL(url, 'http://api.internal:8080').href }); Bun.serve({fetch: bundler});"
+      "text": "[![Node.js CI][node-ci-img]][node-ci-url] [![NPM version][npm-img]][npm-url] [npm-img]: https://img.shields.io/npm/v/double-meh-bundler.svg [npm-url]: https://npmjs.org/package/double-meh-bundler [node-ci-img]: https://github.com/uhop/double-meh-bundler/actions/workflows/tests.yml/badge.svg [node-ci-url]: https://github.com/uhop/double-meh-bundler/actions/workflows/tests.yml double-meh-bundler is the server side of the double-meh bundle protocol: it accepts one bundled request (many reads riding a single request), fans out to your services on the backend network, and returns every response in a single compressed envelope, or streams them part by part when the client asks for the +jsonl framing. The core is a web-standard fetch handler: it runs on Bun.serve, Deno.serve, service workers, and web-handler frameworks, and callback servers are one dependency-free adapter away. import {createBundler} from 'double-meh-bundler'; const bundler = createBundler({ isUrlAcceptable: url => url.startsWith('/api/'), // required — the security boundary resolveUrl: url => new URL(url, 'http://api.internal:8080').href }); Bun.serve({fetch: bundler});"
     },
     {
       "id": 1,
@@ -50,12 +50,20 @@
       "id": 5,
       "page": "Release-notes",
       "title": "Release notes",
+      "heading": "1.1.0 — 2026-11-28",
+      "anchor": "110--2026-11-28",
+      "text": "QUERY parts. A part may be an RFC 10008 QUERY with a body once methods: ['GET', 'QUERY'] opts in. Only GET and QUERY may be named, and the default stays ['GET']. The allow-list hook, isUrlAcceptable, gets each part as a third argument, typed CheckedPart (id, url, method, headers, and body), with the body decoded to the bytes the upstream will receive. One check therefore covers a body sent inline, as a string, or as base64, and an undecodable body is a synthetic 400 before the hook runs. An inline JSON value goes upstream as application/json, and an untyped string as text/plain;charset=UTF-8, the type the Fetch standard gives a direct request. Without the option, a QUERY part is refused with a synthetic 405, and the double-meh client sends that request on its own. RequestPart gains body and encoding to describe the wire form. QUERY bundle requests. The bundle request itself may be a PUT, a POST, or a QUERY, whichever double-meh's io.bundle.method picks. Any other verb gets a bodyless 405 with Allow: PUT, POST, QUERY, which was PUT, POST before. Fixed: JSON answers that are bare strings. An upstream JSON answer whose value is a string now rides as its raw JSON text. It used to ride as the decoded string, which a client reads as the body's text, so parsing it as JSON failed. Conformance. The published double-meh 1.3.0 client now drives QUERY parts through the bundler over real HTTP, buffered and streamed: four body forms reach the upstream as a direct QUERY would deliver them. The tests also cover the default bundler's refusal and the client's fallback, an upstream's own 405, and a bundle sent as a QUERY. Bun's fetch leaves a string body untyped (oven-sh/bun#17085), so on Bun one comparison with a direct request is skipped. Internal: the development dependencies are at their latest versions, and the style and type checks moved into the pull-request workflow."
+    },
+    {
+      "id": 6,
+      "page": "Release-notes",
+      "title": "Release notes",
       "heading": "1.0.0 — 2026-08-08",
       "anchor": "100--2026-08-08",
       "text": "The initial release. createBundler(options): the web-standard fetch-handler core, platform-pure for Bun, Deno, service workers, and edge runtimes. It covers the v1 wire format, the required isUrlAcceptable allow-list, resolveUrl mapping, and auth and cookie propagation from the outer request. Parts carry their own conditional headers and fan out in parallel. A failure stays in its part (synthetic 403, 400, 405, 502, and 504 parts). partTimeout is raced explicitly against upstreams that ignore the signal, base64 parts sort last in the envelope, and envelopes are Cache-Control: no-store. Hooks: the observers onBundleStart, onItemFinish, and onBundleFinish are unawaited, and their failures are swallowed, so instrumentation cannot fail a bundle. Per-part durationMs is upstream time, and whole-bundle durationMs covers fan-out and transforms. The transforms processResult and processBundle are awaited: a nullish return keeps the original, and a throw degrades to a synthetic 500 part or a 500 envelope. processResult runs before the base64 sort, so transformed binary parts still sort last. Streamed framing (application/vnd.double-meh.bundle+jsonl): the client negotiates it through Accept, with streaming: true by default. A {\"v\":1} header line comes first, then one part per line, flushed as upstreams complete, in completion order. The part shape is unchanged, so v stays 1 and the content type is the discriminator; base64 parts still ship last. Streaming turns off automatically when processBundle is configured (that transform needs the whole envelope, and skipping a configured transform would be worse than not streaming). The node adapter switches gzip to ZSYNCFLUSH for streamed responses. Without it, gzip re-buffers the stream. With it, the bundle costs +25% bytes at 10 parts and +57% at 50. double-meh-bundler/node.js: a duck-typed (req, res, next?) adapter covering bare node:http and Express, which gzips the envelope by default. double-meh-bundler/koa.js: duck-typed terminal Koa middleware with structural types (no @types/koa), which works around Koa's null-body → 204 rewrite. Conformance-tested against real node:http and real Koa servers on Node, Bun, and Deno. The published double-meh client drives it over real HTTP too (tests/test-conformance.js, with double-meh as a devDependency), covering buffered and streamed bundles, per-URL part caching, and the synthetic-part → FailedIO mapping."
     },
     {
-      "id": 6,
+      "id": 7,
       "page": "Wire-format",
       "title": "Wire format (v1)",
       "heading": "Wire format (v1)",
@@ -63,7 +71,7 @@
       "text": "The bundle protocol is library-independent by design: any client can speak it to any bundler. Both sides detect it by MIME type alone, with no endpoint conventions or body sniffing: request: application/vnd.double-meh.bundle-request+json response: application/vnd.double-meh.bundle+json response (streamed): application/vnd.double-meh.bundle+jsonl (see Streamed framing) Exported as REQUESTMIME, BUNDLEMIME, and BUNDLEJSONLMIME. BUNDLEMIME is a string prefix of BUNDLEJSONLMIME. Match content types by essence (type.split(';')[0].trim() === MIME). A startsWith(BUNDLEMIME) test also accepts a streamed body as a buffered one."
     },
     {
-      "id": 7,
+      "id": 8,
       "page": "Wire-format",
       "title": "Wire format (v1)",
       "heading": "Request",
@@ -71,7 +79,7 @@
       "text": "{ \"v\": 1, \"parts\": [ { \"id\": \"a\", \"url\": \"/api/users/42\", \"method\": \"GET\", \"headers\": {\"accept\": \"application/json\", \"if-none-match\": \"\\\"v7\\\"\"} }, { \"id\": \"b\", \"url\": \"/api/products/search\", \"method\": \"QUERY\", \"headers\": {\"accept\": \"application/json\", \"content-type\": \"application/json\"}, \"body\": {\"category\": \"audio\", \"limit\": 20} } ] } id: client-assigned, unique within the bundle; correlation is by id, never by order. url: the request identity; the bundler's resolveUrl may map it internally, but parts echo the original. method: GET by default. A part may be a QUERY with a body. A bundler that doesn't serve QUERY parts refuses one with a synthetic 405, which tells the client to send that request on its own; the rest of the bundle is unaffected. Any other method is refused per part. body, encoding: a QUERY part's body, encoded as a response part's is: an inline value is JSON, a string is the body's text, and \"encoding\": \"base64\" marks a string of bytes. A JSON body whose value is itself a string rides as its raw text, since an inline string means text. headers: a whitelist rides per part: accept, accept-language, if-none-match, if-modified-since, content-type (case-insensitive). Auth and cookies never appear inside parts. The bundler propagates authorization and cookie from the outer request to every sub-request. The bundle rides a PUT by default, or a POST or a QUERY where the client chooses one. A bundle of safe reads (GET and QUERY) is idempotent, so retrying the whole envelope is safe by construction."
     },
     {
-      "id": 8,
+      "id": 9,
       "page": "Wire-format",
       "title": "Wire format (v1)",
       "heading": "Response",
@@ -79,7 +87,7 @@
       "text": "{ \"v\": 1, \"parts\": [ { \"id\": \"a\", \"url\": \"/api/users/42\", \"status\": 200, \"headers\": {\"content-type\": \"application/json\", \"etag\": \"\\\"v8\\\"\", \"vary\": \"Accept\"}, \"body\": {\"name\": \"…\"} }, {\"id\": \"b\", \"url\": \"/api/roles\", \"status\": 304, \"headers\": {\"etag\": \"\\\"v3\\\"\"}}, { \"id\": \"c\", \"url\": \"/api/broken\", \"status\": 502, \"synthetic\": true, \"headers\": {\"content-type\": \"text/plain\"}, \"body\": \"connection refused\" } ] }"
     },
     {
-      "id": 9,
+      "id": 10,
       "page": "Wire-format",
       "title": "Wire format (v1)",
       "heading": "Part rules",
@@ -87,7 +95,7 @@
       "text": "Parts echo their url (plus optional accept): ids correlate waiting requests, but unclaimed parts (server-added prefetches, payloads from other endpoints) need the request identity to seed client caches. Bodies by content type: JSON types ride inline (that is the compression-locality payoff), except a JSON value that is itself a string, which rides as its raw JSON text, since an inline string means text; text/ as strings; binary as base64 with \"encoding\": \"base64\". 204 and 304 parts carry no body. Base64 parts sort last (stable): an incompressible span between text parts would push them out of gzip's 32KB window; text-first preserves cross-part compression. Part headers carry the cache-relevant set (etag, vary, cache-control, content-type, last-modified), which drive the client's per-URL cache. Wire-form (content-encoding, content-length), hop-by-hop, and set-cookie headers are stripped. synthetic: true marks parts whose upstream transport didn't happen (allow-list refusal 403, unresolvable URL or undecodable body 400, a method the bundler doesn't serve 405, upstream failure 502, timeout 504). Clients map synthetic parts to their transport-failure error class, except that a synthetic 405 on a QUERY part sends that request on its own; a genuine upstream non-2xx part keeps its status and body and maps to the client's normal HTTP-error path."
     },
     {
-      "id": 10,
+      "id": 11,
       "page": "Wire-format",
       "title": "Wire format (v1)",
       "heading": "Envelope rules",
@@ -95,7 +103,7 @@
       "text": "The response is Cache-Control: no-store: caching belongs to the parts, so the envelope must not be cached or revalidated as a unit. Outer-request errors: a 400 as application/problem+json (malformed body, unknown version, too many parts), and a bodyless 405 with Allow: PUT, POST, QUERY."
     },
     {
-      "id": 11,
+      "id": 12,
       "page": "Wire-format",
       "title": "Wire format (v1)",
       "heading": "Streamed framing",
@@ -103,7 +111,7 @@
       "text": "A client that names application/vnd.double-meh.bundle+jsonl in its Accept gets the same parts, flushed as their upstreams complete instead of assembled into one document. The framing is JSON Lines: a header record, then one part per line. {\"v\":1} {\"id\":\"a\",\"url\":\"/api/users/42\",\"status\":200,\"headers\":{\"content-type\":\"application/json\"},\"body\":{\"name\":\"…\"}} {\"id\":\"b\",\"url\":\"/api/roles\",\"status\":304,\"headers\":{\"etag\":\"\\\"v3\\\"\"}} {\"id\":\"c\",\"url\":\"/api/img\",\"status\":200,\"headers\":{\"content-type\":\"image/png\"},\"encoding\":\"base64\",\"body\":\"…\"} The first line is the envelope header, {\"v\":1}, carrying what the buffered envelope's top level carries. Later envelope-level fields go here. Every later line is exactly one part, in the v1 part shape shown earlier. The parts are unchanged and only the framing differs, which is why v stays 1 and the content type tells the two apart. Parts arrive in the order their upstreams complete. Correlation is by id, which the format has required from the start so that out-of-order delivery stays legal. Base64 parts are still held to the end of the stream: the text-first locality rule outranks flushing a binary part early. Order is the only guarantee that changes. A client must not assume a part count up front; the stream ends when it ends. Negotiation is one-sided and additive: a bundler without the streamed form answers +json, and a client that doesn't ask for the stream gets +json too. Both sides must match the content type by its essence."
     },
     {
-      "id": 12,
+      "id": 13,
       "page": "Wire-format",
       "title": "Wire format (v1)",
       "heading": "The compression trade",
@@ -111,7 +119,7 @@
       "text": "Streaming and compression pull against each other. Measured on a 20-part bundle of small JSON responses through node:zlib: bytes --------------------------------- ---------------- buffered +json, one-shot gzip 665 +jsonl, no per-part flush 658 +jsonl, ZSYNCFLUSH per part 922 (+38.6%) At 50 parts the flushed cost rises to +56.6%. Without the per-part flush, gzip re-buffers the stream and no part arrives early. A compressing streamed bundler therefore pays real bytes for early delivery, about the size win that bundling exists to capture. Stream when part latencies are uneven enough that time-to-first-part matters more than bytes; otherwise, stay buffered."
     },
     {
-      "id": 13,
+      "id": 14,
       "page": "Wire-format",
       "title": "Wire format (v1)",
       "heading": "Versioning",
@@ -119,7 +127,7 @@
       "text": "v is the format version. Unknown versions are refused with 400. Additive evolution happens behind new content types (as the streamed …bundle+jsonl framing does) or a new v. The normative source is the design record in the double-meh repository (dev-docs/design.md § bundle); the client implementation is double-meh's bundle transport."
     },
     {
-      "id": 14,
+      "id": 15,
       "page": "bundler",
       "title": "Bundler core",
       "heading": "Bundler core",
@@ -127,7 +135,7 @@
       "text": "createBundler(options) returns a web-standard fetch handler (Request) => Promise implementing the server side of the wire format. It is platform-pure, with no node: imports, so the same function serves Bun.serve, Deno.serve, service workers, edge runtimes, and (through adapters) callback servers. import {createBundler} from 'double-meh-bundler'; const bundler = createBundler({ isUrlAcceptable: url => url.startsWith('/api/'), resolveUrl: url => new URL(url, 'http://api.internal:8080').href }); Deno.serve(bundler);"
     },
     {
-      "id": 15,
+      "id": 16,
       "page": "bundler",
       "title": "Bundler core",
       "heading": "Options",
@@ -135,7 +143,7 @@
       "text": "Option Default Meaning ------------------------------------- ------------------ ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ isUrlAcceptable(url, request, part) required Required; the security boundary. The constructor throws without it. part is the part with its body decoded: for a QUERY part, body is a Uint8Array of the bytes the upstream will receive, whether they arrived inline, as a string, or as base64, so one check covers every form. Decode it to check text or JSON, with new TextDecoder('utf-8', {fatal: true}) to refuse invalid UTF-8. The body is decoded before the hook runs, so an undecodable body is a synthetic 400. An unacceptable part becomes a synthetic 403 part, and the bundle proceeds. methods ['GET'] The part methods served. Add 'QUERY' to serve QUERY parts, which carry a body: that widens what the allow-list admits from fetching a URL to sending a body to it. Only GET and QUERY may be named; the constructor throws on anything else. resolveUrl(url) identity Maps public part URLs to internal ones. The result resolves against the bundler request's own URL, so relative outputs work. fetch(request) globalThis.fetch The upstream fetch. Inject it for tests, mocks, or in-process serving. maxRequests 20 Hard cap on parts per bundle; above it the whole request is a 400. partTimeout 10000 Per-part upstream timeout, ms. A hung upstream becomes a synthetic 504 part. The timeout is raced explicitly, so it holds even when an injected upstream ignores AbortSignal. streaming true Serve +jsonl when the request's Accept names it. Inert unless a client asks, and off whenever processBundle is set. See Streaming. onBundleStart(context) unset Observer: the bundle passed its guards and is about to fan out. Context: {request, parts}. onItemFinish(part, context) unset Observer: one part reached its final shape. Context: {request, requestPart, durationMs}. onBundleFinish(bundle, ctx) unset Observer: the envelope reached its final shape. Context: {request, durationMs} for the whole bundle. processResult(part, context) unset Transform: rewrite one finished part. Same context as onItemFinish. processBundle(bundle, ctx) unset Transform: rewrite the whole {v: 1, parts} envelope. Context: {request}."
     },
     {
-      "id": 16,
+      "id": 17,
       "page": "bundler",
       "title": "Bundler core",
       "heading": "Hooks",
@@ -143,7 +151,7 @@
       "text": "Two kinds, split by whether they may change the answer. Observers (onBundleStart, onItemFinish, onBundleFinish) are for metrics and logging. They are not awaited, and a throw or a rejected promise is swallowed. Instrumentation leaves behavior alone: a broken counter can't fail a bundle, and a slow logger can't delay one. const bundler = createBundler({ isUrlAcceptable, onBundleStart: ({request, parts}) => metrics.count('bundle.parts', parts.length), onItemFinish: (part, {durationMs}) => metrics.timing('bundle.part', durationMs, {status: part.status}), onBundleFinish: (bundle, {durationMs}) => metrics.timing('bundle', durationMs) }); They fire in a fixed order per bundle: onBundleStart, then one onItemFinish per part (in fan-out completion order, not request order), then onBundleFinish. The two durationMs values answer different questions. On onItemFinish it is the upstream fetch time, measured without processResult, so it is a clean upstream-latency signal. On onBundleFinish it is the whole bundle, from the protocol guards passing to the finished envelope, so it includes the fan-out and both transforms. onBundleStart fires only once a bundle exists, so a 400 or 405 guard rejection doesn't fire it. onBundleFinish fires only once an envelope exists, so it stays silent when processBundle throws: a start with no matching finish is the failure signal, and an observer that itself throws leaves that signal intact. Transforms (processResult, processBundle) are awaited and may replace what ships. const bundler = createBundler({ isUrlAcceptable, processResult: (part, {requestPart}) => (part.status === 200 ? redact(part) : part), processBundle: bundle => ({...bundle, servedBy: process.env.HOSTNAME}) }); A nullish return keeps the original value, by design: a dropped part would leave the client's waiter for that id unresolved, so a forgotten return degrades to a no-op instead of a hung client. A throwing processResult turns that part into a synthetic 500. The id is preserved so the waiter still resolves, and sibling parts ship normally. A throwing processBundle has no per-part isolation to fall back on: the bundle fails with a 500 problem+json, and the consumer's error message stays server-side. processResult runs before the base64 sort, so a transform that turns a part binary still sorts last and preserves the compression-window locality. processBundle runs after the sort and owns whatever ordering it produces. Every hook is validated at construction: supplying a non-function throws a TypeError naming the option, because a mistyped hook name would otherwise be ignored without a word."
     },
     {
-      "id": 17,
+      "id": 18,
       "page": "bundler",
       "title": "Bundler core",
       "heading": "Streaming",
@@ -151,7 +159,7 @@
       "text": "When a client's Accept names application/vnd.double-meh.bundle+jsonl, the bundler answers with a stream instead of a document: a {\"v\":1} header line, then one part per line, each flushed as its upstream completes. The parts themselves are unchanged. For the shape and the compression trade-off (per-part flushing costs +25% bytes at 10 parts, +57% at 50), see Wire format § Streamed framing. It is on by default but entirely client-driven: a client gets a stream only by asking for one. const bundler = createBundler({isUrlAcceptable}); // streaming: true is the default Three things override it, and each falls back to the buffered +json with no error: streaming: false: the operator's off switch, when bytes matter more than time-to-first-part. processBundle: that transform needs the whole envelope, which a stream lacks. Skipping a configured transform would be worse than not streaming (it may be redacting), so the transform wins. A client that doesn't name the jsonl type. Matching is an exact essence comparison per Accept entry, so +json, a string prefix of +jsonl, can't opt in by accident. Hooks behave the same either way, with one difference worth knowing: onItemFinish fires as each part is written to the stream, and onBundleFinish fires after the last line with the parts in the order they shipped."
     },
     {
-      "id": 18,
+      "id": 19,
       "page": "bundler",
       "title": "Bundler core",
       "heading": "Behavior",
@@ -159,15 +167,15 @@
       "text": "Methods: PUT, POST, and QUERY, whichever the client sends (double-meh's io.bundle.method, PUT by default); anything else → a bodyless 405 with Allow: PUT, POST, QUERY. This is the bundle request's own verb, separate from methods, which governs the parts. Fan-out: all parts run in parallel. Sub-requests are GETs by default. Where methods admits QUERY, a QUERY part's sub-request carries its decoded body, with content-type defaulting to application/json for an inline JSON body and to text/plain;charset=UTF-8 for an inline string, the types a direct request would carry. A part whose method methods doesn't admit is refused synthetically, per part. Headers in: each part's whitelist (accept, accept-language, if-none-match, if-modified-since, content-type, case-insensitive) rides its sub-request; authorization and cookie propagate from the outer request only, so they stay out of part JSON. Headers out: parts carry their cache-relevant headers (etag, vary, cache-control, content-type, …); wire-form, hop-by-hop, and set-cookie headers are stripped. Failure granularity: one bad upstream fails only its own part. An allow-list refusal (403), unresolvable URL or undecodable body (400), upstream failure (502), timeout (504), and a method methods doesn't admit (405) all become synthetic: true parts while siblings proceed. The envelope is Cache-Control: no-store: caching belongs to the parts, and the envelope is never cached as a unit."
     },
     {
-      "id": 19,
+      "id": 20,
       "page": "bundler",
       "title": "Bundler core",
       "heading": "Exports",
       "anchor": "exports",
-      "text": "createBundler(options): the factory. REQUESTMIME / BUNDLEMIME: the two protocol content types. See also: Node & Express adapter, Koa adapter, Wire format."
+      "text": "createBundler(options): the factory. REQUESTMIME, BUNDLEMIME, and BUNDLEJSONLMIME: the protocol content types (request, buffered response, streamed response). See also: Node & Express adapter, Koa adapter, Wire format."
     },
     {
-      "id": 20,
+      "id": 21,
       "page": "koa",
       "title": "Koa adapter",
       "heading": "Koa adapter",
@@ -175,7 +183,7 @@
       "text": "toKoaMiddleware(handler) adapts the bundler core to Koa. It is terminal (it doesn't call next), so mount it on the bundle route: import Koa from 'koa'; import route from 'koa-route'; import compress from 'koa-compress'; import {createBundler} from 'double-meh-bundler'; import {toKoaMiddleware} from 'double-meh-bundler/koa.js'; const app = new Koa(); app.use(compress()); // the envelope's compression payoff is middleware business in Koa app.use(route.put('/bundle', toKoaMiddleware(createBundler({isUrlAcceptable})))); Unlike the node adapter, this one does not compress: Koa has a middleware idiom for that (koa-compress in front), and the adapter respects it. Streamed bundles inherit that division of labour, with a catch: koa-compress uses zlib's default flush, which re-buffers a +jsonl stream into one blob, so the parts all arrive at the end. To serve streamed bundles through Koa, tell the compressor to flush: import {constants} from 'node:zlib'; app.use(compress({gzip: {flush: constants.ZSYNCFLUSH}})); That is the same trade the node adapter makes for you (see Wire format § The compression trade). Here it applies app-wide, so scope the compressor to the bundle route instead of paying the flush on every response."
     },
     {
-      "id": 21,
+      "id": 22,
       "page": "koa",
       "title": "Koa adapter",
       "heading": "Duck-typed, structurally typed",
@@ -183,7 +191,7 @@
       "text": "The adapter imports no Koa code at runtime, and its types avoid @types/koa too: the declared parameter is a structural KoaLikeContext naming exactly the members touched (req, href, method, status, body, set). The real Koa Context satisfies it by shape. Koa itself appears in this repository only as a devDependency, exercising the conformance test against a real Koa app."
     },
     {
-      "id": 22,
+      "id": 23,
       "page": "koa",
       "title": "Koa adapter",
       "heading": "The 204 trap",
@@ -191,7 +199,7 @@
       "text": "Koa's body setter rewrites the status to 204 when assigned null, which would turn the bundler's bodyless 405 method guard into a 204 with no warning. The adapter assigns an empty string for bodyless responses, preserving real statuses; the conformance test pins this behavior. See also: Node & Express adapter, Bundler core."
     },
     {
-      "id": 23,
+      "id": 24,
       "page": "node",
       "title": "Node & Express adapter",
       "heading": "Node & Express adapter",
@@ -199,7 +207,7 @@
       "text": "toNodeHandler(handler, options?) adapts the bundler core to the callback world: it returns a duck-typed (req, res, next?) handler, so it serves bare node:http and Express alike. Express's req and res are supersets of IncomingMessage and ServerResponse, and the module imports no framework. import {createServer} from 'node:http'; import {createBundler} from 'double-meh-bundler'; import {toNodeHandler} from 'double-meh-bundler/node.js'; const bundle = toNodeHandler(createBundler({isUrlAcceptable: url => url.startsWith('/api/')})); createServer((req, res) => req.url.startsWith('/bundle') ? bundle(req, res) : fallthrough(req, res) ).listen(3000); Express mounts it directly: app.put('/bundle', toNodeHandler(createBundler({isUrlAcceptable})));"
     },
     {
-      "id": 24,
+      "id": 25,
       "page": "node",
       "title": "Node & Express adapter",
       "heading": "Options",
@@ -207,7 +215,7 @@
       "text": "Option Default Meaning ---------- ------- ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ compress true gzip the envelope when the client's Accept-Encoding allows. Bare node:http has no compression-middleware idiom, and the compressed envelope is the bundle's whole payoff, so the adapter owns it. Turn it off when a reverse proxy or middleware compresses for you."
     },
     {
-      "id": 25,
+      "id": 26,
       "page": "node",
       "title": "Node & Express adapter",
       "heading": "Streamed bundles",
@@ -215,7 +223,7 @@
       "text": "The adapter detects a +jsonl response and switches its gzip to ZSYNCFLUSH, so each part reaches the client as it is written. This flush is required: with the default flush mode, gzip buffers the whole stream and the streamed bundle arrives all at once, which looks exactly like a working stream until you measure it. The flush is what costs bytes: +25% at 10 parts, +57% at 50 (see Wire format § The compression trade). Buffered +json responses are untouched and keep the one-shot ratio."
     },
     {
-      "id": 26,
+      "id": 27,
       "page": "node",
       "title": "Node & Express adapter",
       "heading": "Errors",
@@ -223,7 +231,7 @@
       "text": "With a next function supplied (Express style), errors are forwarded to next(error). Without one, the adapter answers 500 application/problem+json itself. See also: Koa adapter, Bundler core."
     },
     {
-      "id": 27,
+      "id": 28,
       "page": "../blob/main/README.md",
       "title": "double-meh-bundler ://",
       "heading": "double-meh-bundler ://",
@@ -231,7 +239,7 @@
       "text": "[npm-img]: https://img.shields.io/npm/v/double-meh-bundler.svg [npm-url]: https://npmjs.org/package/double-meh-bundler The server side of the double-meh bundle protocol: it accepts one bundled request, fans out to your services on the backend network, and returns every response together, in one compressed envelope or streamed part by part when the client asks. The payoff is many small JSON responses sharing one compression window (measured at 40–48% fewer bytes on bursts of small responses), plus aggregation across origins. HTTP/2 multiplexing works per origin and can't combine them. The core is a web-standard fetch handler, usable directly with Bun.serve, Deno.serve, service workers, and web-handler frameworks. Adapters for callback servers are thin subpaths with zero framework dependencies. Docs: browse the wiki · search it."
     },
     {
-      "id": 28,
+      "id": 29,
       "page": "../blob/main/README.md",
       "title": "double-meh-bundler ://",
       "heading": "Install",
@@ -239,7 +247,7 @@
       "text": "npm i double-meh-bundler"
     },
     {
-      "id": 29,
+      "id": 30,
       "page": "../blob/main/README.md",
       "title": "double-meh-bundler ://",
       "heading": "Usage",
@@ -247,15 +255,15 @@
       "text": "import {createBundler} from 'double-meh-bundler'; const bundler = createBundler({ // the allow-list is the security boundary — required, no default isUrlAcceptable: url => url.startsWith('/api/'), resolveUrl: url => new URL(url, 'http://api.internal:8080').href }); Bun.serve({fetch: bundler}); // or Deno.serve(bundler), or any Request → Response host Node and Express are one adapter away: import {createServer} from 'node:http'; import {createBundler} from 'double-meh-bundler'; import {toNodeHandler} from 'double-meh-bundler/node.js'; const bundle = toNodeHandler(createBundler({isUrlAcceptable})); // mount it on a route — the handler answers every request it is given createServer((req, res) => req.url.startsWith('/bundle') ? bundle(req, res) : notFound(res) ).listen(3000); // Express: app.put('/bundle', toNodeHandler(createBundler({isUrlAcceptable}))); // Koa: import {toKoaMiddleware} from 'double-meh-bundler/koa.js'; // app.use(route.put('/bundle', toKoaMiddleware(createBundler({isUrlAcceptable})))); Observability and per-part transforms are opt-in hooks: createBundler({ isUrlAcceptable, onBundleStart: ({parts}) => metrics.count('bundle', parts.length), onItemFinish: (part, {durationMs}) => metrics.timing(part.url, durationMs), onBundleFinish: (bundle, {durationMs}) => metrics.timing('bundle', durationMs), processResult: part => redact(part) // and processBundle for the whole envelope }); Observers are never awaited and their failures are swallowed — instrumentation cannot fail a bundle. Transforms are awaited; a nullish return keeps the original. A client that asks for application/vnd.double-meh.bundle+jsonl gets the same parts streamed as their upstreams complete (a {\"v\":1} header line, then one part per line), so a slow upstream stops holding up the fast ones. It costs compression (per-part gzip flushing runs +25% bytes at 10 parts, +57% at 50), so the client has to ask for it. For details, see the wire format. QUERY parts, reads that carry a body, are opt-in. Pass methods: ['GET', 'QUERY'], and the allow-list hook receives each part as its third argument, with its body decoded to the bytes the upstream will receive, so one check covers a body in any of its wire forms. Without the option, a QUERY part is refused on its own with a synthetic 405, and the client sends that request directly. The bundle request itself can be a PUT, a POST, or a QUERY, and any other verb gets a 405. The double-meh client sends a PUT unless io.bundle.method names another verb. A route that matches one verb, like the Express line in the preceding example, passes only that verb to the handler, so route each verb your clients send. The client side is double-meh's io.bundle: transparent batching with per-URL caching, ETag/304 revalidation, and error granularity intact. The wire format (v1) is independent of both libraries: application/vnd.double-meh.bundle{-request}+json envelopes, id-correlated parts echoing their URLs, per-part conditional headers, auth and cookies propagated from the outer request, synthetic parts for bundler-side failures, and binary parts riding base64 sorted last to preserve compression locality. Zero runtime dependencies. ESM. Node ≥ 18 (the code floor: the web-standard fetch, Request, and Response globals), Bun, and Deno. The core also runs in service workers and edge runtimes."
     },
     {
-      "id": 30,
+      "id": 31,
       "page": "../blob/main/README.md",
       "title": "double-meh-bundler ://",
       "heading": "Release history",
       "anchor": "release-history",
-      "text": "1.0.0 The initial release: a fetch-handler core with node:http/Express and Koa adapters, instrumentation and transform hooks, and streamed …bundle+jsonl bundles. See the release notes for the long-form history."
+      "text": "1.1.0 QUERY parts behind the new methods option, QUERY bundle requests, and a fix for JSON answers that are bare strings. 1.0.0 The initial release: a fetch-handler core with node:http/Express and Koa adapters, instrumentation and transform hooks, and streamed …bundle+jsonl bundles. See the release notes for the long-form history."
     },
     {
-      "id": 31,
+      "id": 32,
       "page": "../blob/main/README.md",
       "title": "double-meh-bundler ://",
       "heading": "License",
