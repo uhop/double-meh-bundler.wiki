@@ -23,6 +23,13 @@ Exported as `REQUEST_MIME` / `BUNDLE_MIME` / `BUNDLE_JSONL_MIME`.
       "url": "/api/users/42",
       "method": "GET",
       "headers": {"accept": "application/json", "if-none-match": "\"v7\""}
+    },
+    {
+      "id": "b",
+      "url": "/api/products/search",
+      "method": "QUERY",
+      "headers": {"accept": "application/json", "content-type": "application/json"},
+      "body": {"category": "audio", "limit": 20}
     }
   ]
 }
@@ -30,10 +37,11 @@ Exported as `REQUEST_MIME` / `BUNDLE_MIME` / `BUNDLE_JSONL_MIME`.
 
 - `id` — client-assigned, unique within the bundle; correlation is **by id, never by order**.
 - `url` — the request identity; the bundler's `resolveUrl` may map it internally, but parts echo the original.
-- `method` — GET only in v1 (defaults to GET; anything else is refused per part).
-- `headers` — a whitelist rides per part: `accept`, `accept-language`, `if-none-match`, `if-modified-since` (case-insensitive). **Auth and cookies never appear inside parts** — the bundler propagates `authorization`/`cookie` from the outer request to every sub-request.
+- `method` — `GET` by default. A part may be a `QUERY` with a `body`. A bundler that doesn't serve `QUERY` parts refuses one with a synthetic 405, which tells the client to send that request on its own; the rest of the bundle is unaffected. Any other method is refused per part.
+- `body`, `encoding` — a `QUERY` part's body, encoded as a response part's is: an inline value is JSON, a string is the body's text, and `"encoding": "base64"` marks a string of bytes. A JSON body whose value is itself a string rides as its raw text, since an inline string means text.
+- `headers` — a whitelist rides per part: `accept`, `accept-language`, `if-none-match`, `if-modified-since`, `content-type` (case-insensitive). **Auth and cookies never appear inside parts** — the bundler propagates `authorization`/`cookie` from the outer request to every sub-request.
 
-The bundle rides a `PUT` (or `POST`) — a bundle of GETs is idempotent, so retrying the whole envelope is safe by construction.
+The bundle rides a `PUT` (or `POST`) — a bundle of safe reads (`GET` and `QUERY`) is idempotent, so retrying the whole envelope is safe by construction.
 
 ## Response
 
@@ -67,7 +75,7 @@ The bundle rides a `PUT` (or `POST`) — a bundle of GETs is idempotent, so retr
 - **Bodies by content type**: JSON types ride **inline** (that is the compression-locality payoff); `text/*` as strings; binary as base64 with `"encoding": "base64"`. 204 and 304 parts carry no body.
 - **Base64 parts sort last** (stable): an incompressible span between text parts would push them out of gzip's 32KB window; text-first preserves cross-part compression.
 - **Part headers** carry the cache-relevant set (`etag`, `vary`, `cache-control`, `content-type`, `last-modified`) — they drive the client's per-URL cache. Wire-form (`content-encoding`, `content-length`), hop-by-hop, and `set-cookie` headers are stripped.
-- **`synthetic: true`** marks parts whose upstream transport never happened (allow-list refusal 403, unresolvable 400, non-GET 405, upstream failure 502, timeout 504). Clients map synthetic parts to their transport-failure error class; a genuine upstream non-2xx part keeps its status and body and maps to the client's normal HTTP-error path.
+- **`synthetic: true`** marks parts whose upstream transport never happened (allow-list refusal 403, unresolvable URL or undecodable body 400, a method the bundler doesn't serve 405, upstream failure 502, timeout 504). Clients map synthetic parts to their transport-failure error class, except that a synthetic 405 on a `QUERY` part sends that request on its own; a genuine upstream non-2xx part keeps its status and body and maps to the client's normal HTTP-error path.
 
 ### Envelope rules
 
