@@ -41,7 +41,7 @@ Exported as `REQUEST_MIME` / `BUNDLE_MIME` / `BUNDLE_JSONL_MIME`.
 - `body`, `encoding` — a `QUERY` part's body, encoded as a response part's is: an inline value is JSON, a string is the body's text, and `"encoding": "base64"` marks a string of bytes. A JSON body whose value is itself a string rides as its raw text, since an inline string means text.
 - `headers` — a whitelist rides per part: `accept`, `accept-language`, `if-none-match`, `if-modified-since`, `content-type` (case-insensitive). **Auth and cookies never appear inside parts** — the bundler propagates `authorization`/`cookie` from the outer request to every sub-request.
 
-The bundle rides a `PUT` (or `POST`) — a bundle of safe reads (`GET` and `QUERY`) is idempotent, so retrying the whole envelope is safe by construction.
+The bundle rides a `PUT` by default, or a `POST` or a `QUERY` where the client chooses one. A bundle of safe reads (`GET` and `QUERY`) is idempotent, so retrying the whole envelope is safe by construction.
 
 ## Response
 
@@ -80,7 +80,7 @@ The bundle rides a `PUT` (or `POST`) — a bundle of safe reads (`GET` and `QUER
 ### Envelope rules
 
 - The response is **`Cache-Control: no-store`**: the envelope must never be cached or revalidated as a unit — caching belongs to the parts.
-- Outer-request errors are `application/problem+json`: 400 (malformed body, unknown version, too many parts), 405 + `Allow: PUT, POST`.
+- Outer-request errors: a 400 as `application/problem+json` (malformed body, unknown version, too many parts), and a bodyless 405 with `Allow: PUT, POST, QUERY`.
 
 ## Streamed framing
 
